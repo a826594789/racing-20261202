@@ -11,10 +11,16 @@
 import { TRACK_HALF_WIDTH } from './config.js';
 
 // Seconds of continuous drift needed for each charge tier.
+// Measured 2026-12-03 (30 seeds x 3 cars, real rules + autopilot): natural
+// drifts last 0.6-1.17 s, so the old 0.6/1.2/2.0 thresholds meant orange
+// and purple could never pay out in normal play (0/1140 drifts reached
+// orange). These thresholds put all three tiers inside what a real drift
+// does: blue most drifts, orange the better half, purple the longest
+// hairpin slides. Boosts unchanged.
 export const DRIFT_TIERS = [
-  { time: 0.6, name: 'BLUE', color: '#38bdf8', boost: 1.55, boostTime: 0.7 },
-  { time: 1.2, name: 'ORANGE', color: '#fb923c', boost: 1.9, boostTime: 1.0 },
-  { time: 2.0, name: 'PURPLE', color: '#c084fc', boost: 2.3, boostTime: 1.4 },
+  { time: 0.5, name: 'BLUE', color: '#38bdf8', boost: 1.55, boostTime: 0.7 },
+  { time: 0.75, name: 'ORANGE', color: '#fb923c', boost: 1.9, boostTime: 1.0 },
+  { time: 0.9, name: 'PURPLE', color: '#c084fc', boost: 2.3, boostTime: 1.4 },
 ];
 
 export function createCar(spec, x, y, angle) {

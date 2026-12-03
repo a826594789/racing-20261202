@@ -29,7 +29,7 @@ Mouse works too: click a car card to pick it, click START RACE.
 ## Rules in one minute
 
 - **3 laps, 6 cars.** You start last on the grid — every overtake is earned. Five AI rivals run a rubber band, so the field stays close all race; positions are live (POS 1/6 … 6/6).
-- **Drift charge.** Hold Space + steer in a bend and the drift charges: blue (0.6s) → orange (1.2s) → purple (2.0s). Release for a boost: ×1.6 / ×1.9 / ×2.3 acceleration. A drift scrubs speed while it lasts, so a long purple slide is a bet on the exit.
+- **Drift charge.** Hold Space + steer in a bend and the drift charges: blue (0.5s) → orange (0.75s) → purple (0.9s). Release for a boost: ×1.6 / ×1.9 / ×2.3 acceleration. A drift scrubs speed while it lasts, so a long purple slide is a bet on the exit.
 - **Brake late.** Corner speed is set by the bend ahead; the hairpin and the V-chicane demand a real slow-down. Cut a corner and the checkpoints ignore it — sectors only advance in order, so a shortcut buys nothing.
 - **Rocket start / jump start.** Press ↑ in the first 0.25s after green for a rocket launch. Press it while the lights are red and it is a +3.0s jump-start penalty.
 - **Off track and scrapes cost you.** Grass caps your speed and throws dust; the wall sparks, shakes the screen and bleeds speed — all readable with the sound off.
