@@ -5,11 +5,38 @@
 // player's stand-in for screenshots and balance tests, the AI adds
 // rubber-banding so the field stays close all race.
 //
-// Rubber band: an AI's target speed is scaled by how far it is behind or
-// ahead of the player in race progress, clamped to +/-12%. The field
-// never runs away and never falls a lap behind.
+// Rubber band (v3, three rules — the band is never visible):
+//  - smooth: the band moves at most 1% per second, never jumps;
+//  - time-gap, not position: only an AI more than 3 s behind the player
+//    gets help, scaled to the gap, capped at +12%;
+//  - it gives back: once the player is back inside the group the help
+//    holds 0.5 s, then decays at the same 1%/s;
+//  - a leading AI is never slowed down — a clean fastest lap can win.
+// The results report never mentions the band.
 import { createCar, stepCar } from './car.js';
-import { pointAt, tangentAt, maxCurvatureAhead } from './track.js';
+import { pointAt, tangentAt, maxCurvatureAhead, inOvertakeWindow, curvatureAt } from './track.js';
+
+// One second of race progress is ~500 px at racing speed; the band works
+// in seconds of gap, not in positions.
+const PX_PER_SECOND = 500;
+const BAND_MAX = 0.12;
+const BAND_RATE = 0.01; // max band change per second (1%/s)
+const BAND_GAP_SECONDS = 3;
+const BAND_HOLD_SECONDS = 0.5;
+
+// Target band for an AI `gapSeconds` behind the player (positive = behind).
+export function bandTarget(gapSeconds) {
+  if (gapSeconds <= BAND_GAP_SECONDS) return 1;
+  return Math.min(1 + BAND_MAX, 1 + (gapSeconds - BAND_GAP_SECONDS) * 0.02);
+}
+
+// Smooth a band value toward its target: at most BAND_RATE per second.
+export function smoothBand(current, target, dt) {
+  const step = BAND_RATE * dt;
+  if (target > current) return Math.min(target, current + step);
+  if (target < current) return Math.max(target, current - step);
+  return current;
+}
 
 export function createAI(rival, gridIndex) {
   const spec = {
@@ -30,7 +57,10 @@ export function createAI(rival, gridIndex) {
   car.rival = rival;
   car.gridIndex = gridIndex;
   car.lineOffset = ((gridIndex * 37) % 61) - 30;
+  car.baseLineOffset = car.lineOffset;
   car.skill = rival.pace;
+  car.band = 1; // smoothed rubber-band multiplier, starts at no help
+  car.bandHold = 0; // seconds left of the 0.5 s hold after rejoining the group
   return car;
 }
 
@@ -46,11 +76,27 @@ function cornerSpeed(curv, topSpeed) {
 // The driving brain, given the car's current nearest-track reading.
 // `target` is the race progress (lap * length + s) of the car to chase —
 // for AI that is the player's progress, which makes the rubber band; for
-// the autopilot it is null (no band). Returns { throttle, brake, steer, drift }.
-export function drive(car, near, targetProgress, myProgress) {
+// the autopilot it is null (no band). `dt` is the fixed step, needed so
+// the band can move at most 1% per second. Returns
+// { throttle, brake, steer, drift }.
+export function drive(car, near, targetProgress, myProgress, dt) {
   const speed = Math.hypot(car.vx, car.vy);
   const lookAhead = 70 + speed * 0.42;
   const aim = pointAt(near.s + lookAhead);
+  // Overtaking window (P1-1): when the player is right behind (within
+  // ~0.5 s) in a widened window, the AI takes the outside line, leaving
+  // the inside open for the player. It is a reactive yield, not a
+  // permanent handicap: measured 2026-12-03, an unconditional outside
+  // line cost the AI ~0.4 s a race and handed the player free passes.
+  let lineTarget = car.baseLineOffset ?? car.lineOffset;
+  if (targetProgress !== null && inOvertakeWindow(near.s)) {
+    const gapPx = targetProgress - myProgress;
+    if (gapPx > 0 && gapPx < 250) {
+      const curv = curvatureAt(near.s);
+      lineTarget = (curv >= 0 ? -1 : 1) * 28;
+    }
+  }
+  car.lineOffset += (lineTarget - car.lineOffset) * 0.04;
   // Each car holds its own line through the corner.
   const tan = tangentAt(near.s + lookAhead);
   const px = -tan.y;
@@ -70,11 +116,22 @@ export function drive(car, near, targetProgress, myProgress) {
   // Ease off earlier for a bend that is close.
   if (ahead.at < 120 && ahead.max > 0.0012) targetSpeed = Math.min(targetSpeed, cornerSpeed(ahead.max, car.spec.topSpeed) * 0.92);
 
-  // Rubber band: chase the target's progress.
+  // Rubber band: chase the target's progress, in seconds of gap.
+  // Only a trailing AI (more than 3 s back) gets help; a leading AI is
+  // never slowed. The band slews at most 1% per second and, once the
+  // player is back in the group, holds 0.5 s before decaying.
   if (targetProgress !== null) {
-    const gap = targetProgress - myProgress;
-    const band = Math.max(0.88, Math.min(1.12, 1 + gap * 0.000045));
-    targetSpeed *= band;
+    const gapSeconds = (targetProgress - myProgress) / PX_PER_SECOND;
+    const step = dt || 1 / 60;
+    if (gapSeconds > BAND_GAP_SECONDS) {
+      car.bandHold = BAND_HOLD_SECONDS;
+      car.band = smoothBand(car.band ?? 1, bandTarget(gapSeconds), step);
+    } else if ((car.bandHold ?? 0) > 0) {
+      car.bandHold -= step;
+    } else {
+      car.band = smoothBand(car.band ?? 1, 1, step);
+    }
+    targetSpeed *= car.band ?? 1;
   }
 
   const throttle = speed < targetSpeed;
@@ -98,9 +155,9 @@ export function drive(car, near, targetProgress, myProgress) {
 // Step one AI car for one fixed step. `playerProgress` is the player's
 // race progress; `myProgress` the AI's own. `near` is its nearest-track
 // reading, already computed by the caller.
-export function stepAI(car, near, playerProgress, myProgress, dt) {
-  const input = drive(car, near, playerProgress, myProgress);
-  return stepCar(car, input, dt, near);
+export function stepAI(car, near, playerProgress, myProgress, dt, riskCtx) {
+  const input = drive(car, near, playerProgress, myProgress, dt);
+  return stepCar(car, input, dt, near, riskCtx);
 }
 
 // The autopilot: drives the player's car with the same brain, no

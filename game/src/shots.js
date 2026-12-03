@@ -43,11 +43,13 @@ export function stageShot(name, race) {
 
   if (name === 'drift') {
     // Drive until the player is mid-drift in the hairpin with a PURPLE
-    // charge — the frame has to show the purple sparks. Thresholds are
-    // measured so a real hairpin slide reaches purple (30/30 seeds); the
-    // fallback is an orange drift from lap 2 on, so the shot never runs
-    // to the end of the race. (v1 stopped at the first lap-2 drift, which
-    // caught the slide at 0.02 s — tier -1, no sparks yet.)
+    // charge — the frame has to show the purple sparks. v3: charge is
+    // time x base rate (0.78) x risk, so purple takes a real hairpin
+    // slide; the shot waits for tier 2 in the hairpin with no orange
+    // fallback (the old lap-2 orange fallback fired on the first orange
+    // slide of lap 2, before any purple could build — measured
+    // 2026-12-03: 30/30 stops at tier 1, 0.38 s). If the race ends
+    // first, the frame is whatever the finish looks like.
     const hs = TRACK.hairpinS;
     for (let i = 0; i < 240 * 60; i += 1) {
       stepAutopilot(race);
@@ -57,7 +59,7 @@ export function stageShot(name, race) {
         Math.abs(p.s - hs + TRACK.length),
         Math.abs(p.s - hs - TRACK.length),
       );
-      if (p.drifting && dHairpin < 160 && (p.driftTier >= 2 || (p.lapsCompleted >= 1 && p.driftTier >= 1))) break;
+      if (p.drifting && dHairpin < 160 && p.driftTier >= 2) break;
       if (race.screen === SCREEN_RESULTS) break;
     }
     return { screen: SCREEN_RACE };

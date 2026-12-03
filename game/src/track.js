@@ -32,6 +32,82 @@ const POINTS = [
   [330, 1180],
 ];
 
+// --- Corners: five named bends, each with a landmark ---------------------
+// Centres are measured from the curvature peaks (see longplay notes):
+// Lighthouse ~s1750, hairpin apex s3424, V-chicane ~s3800, S-bends
+// ~s4200, home sweep ~s4750. Names are shown on the HUD, the minimap
+// and the results report; the landmark is drawn procedurally in render.js.
+export const CORNERS = [
+  { id: 'lighthouse', name: '灯塔弯', nameEn: 'LIGHTHOUSE', s: 1750, from: 1300, to: 2150, dir: '右快弯', turn: 'right', landmark: 'lighthouse', tip: '灯塔弯：别全松油门，贴着外线带速过去' },
+  { id: 'hairpin', name: '断桥发夹', nameEn: 'HAIRPIN', s: 3424, from: 2900, to: 3600, dir: '左发夹', turn: 'left', landmark: 'broken-bridge', tip: '断桥发夹：提前 0.3 秒松油门，按住 SPACE 漂进去' },
+  { id: 'chicane', name: 'V 形弯', nameEn: 'V-CHICANE', s: 3800, from: 3600, to: 4050, dir: '左右切弯', turn: 'chicane', landmark: 'gas-station', tip: 'V 形弯：第一个弯别贪，留着速度出第二个弯' },
+  { id: 's-bends', name: '棕榈 S 弯', nameEn: 'PALM S', s: 4200, from: 4050, to: 4500, dir: '连续 S 弯', turn: 's', landmark: 'palms', tip: '棕榈 S 弯：重心一次转到位，别在中间刹车' },
+  { id: 'home', name: '回家大弯', nameEn: 'HOME SWEEP', s: 4750, from: 4500, to: 4948, dir: '左大弯', turn: 'left', landmark: 'kerbs', tip: '回家大弯：全油门贴内线，终点就在弯后' },
+];
+// Sector (0-7) -> corner id, for the per-corner timing in the report.
+// Sectors 0-1 are the two straights; the rest belong to a corner.
+export const SECTOR_CORNER = ['straight', 'straight', 'lighthouse', 'lighthouse', 'hairpin', 'hairpin', 'chicane', 's-bends'];
+// The home sweep wraps the start line: sector 7's tail and sector 0's
+// head are both home-sweep driving; the report groups sector 7 with it.
+export const CORNER_SECTORS = {
+  lighthouse: [2, 3],
+  hairpin: [4, 5],
+  chicane: [6],
+  's-bends': [7],
+  home: [0, 1],
+};
+
+export function cornerAt(s) {
+  const wrapped = ((s % S.length) + S.length) % S.length;
+  for (const c of CORNERS) {
+    if (wrapped >= c.from && wrapped <= c.to) return c;
+  }
+  return null;
+}
+
+// Next named corner ahead of s (within one lap), with distance to its entry.
+export function nextCorner(s) {
+  const wrapped = ((s % S.length) + S.length) % S.length;
+  let best = null;
+  let bestD = Infinity;
+  for (const c of CORNERS) {
+    let d = c.from - wrapped;
+    if (d < 0) d += S.length;
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return { corner: best, dist: bestD };
+}
+
+// --- Overtaking windows: the road itself widens, the centreline never moves.
+// East fast-bend entry (Lighthouse, s 1250-1550), V-chicane exit
+// (s 3900-4200) and the S-bends exit straight (s 4300-4600) are 15%
+// wider: 69 px half-width instead of 60. AI takes the outside line there,
+// leaving the inside open for the player.
+export const WIDEN_WINDOWS = [
+  { from: 1250, to: 1550 },
+  { from: 3900, to: 4200 },
+  { from: 4300, to: 4600 },
+];
+
+export function halfWidthAt(s) {
+  const wrapped = ((s % S.length) + S.length) % S.length;
+  for (const w of WIDEN_WINDOWS) {
+    if (wrapped >= w.from && wrapped <= w.to) return TRACK_HALF_WIDTH * 1.15;
+  }
+  return TRACK_HALF_WIDTH;
+}
+
+export function inOvertakeWindow(s) {
+  const wrapped = ((s % S.length) + S.length) % S.length;
+  for (const w of WIDEN_WINDOWS) {
+    if (wrapped >= w.from - 300 && wrapped <= w.to) return true;
+  }
+  return false;
+}
+
 export const SECTOR_COUNT = 8;
 
 function catmull(p0, p1, p2, p3, t) {
@@ -219,6 +295,9 @@ export function nearestOnTrack(x, y, hint, callCount) {
   const ty = S.ys[j] - py;
   const len = Math.hypot(tx, ty) || 1;
   const lateral = ((x - px) * (-ty / len)) + ((y - py) * (tx / len));
+  // On-track uses the local half-width: the three widened overtaking
+  // windows are genuinely wider road, not just paint.
+  const halfWidth = halfWidthAt(best * S.step);
   return {
     index: best,
     s: best * S.step,
@@ -226,7 +305,8 @@ export function nearestOnTrack(x, y, hint, callCount) {
     y: py,
     dist,
     lateral,
-    onTrack: dist <= TRACK_HALF_WIDTH,
+    halfWidth,
+    onTrack: dist <= halfWidth,
   };
 }
 

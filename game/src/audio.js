@@ -51,7 +51,10 @@ export function createAudio() {
       if (!api.ctx || !api.engineGain) return;
       const t = api.ctx.currentTime;
       api.engineGain.gain.setTargetAtTime(racing ? 0.05 + speed01 * 0.06 : 0, t, 0.08);
-      api.engineOsc.frequency.setTargetAtTime(55 + speed01 * 165, t, 0.06);
+      // v3: pitch rises continuously with speed on a curve (48 Hz at a
+      // standstill to ~350 Hz flat out), so the engine tells you how fast
+      // you are going before the HUD does.
+      api.engineOsc.frequency.setTargetAtTime(48 + Math.pow(speed01, 1.4) * 300, t, 0.06);
     },
     blip(freq, dur, type, vol) {
       if (!api.ctx) return;

@@ -27,7 +27,12 @@ export const CARS = [
     grip: 1.0,
     steer: 1.0,
     shape: 'coupe',
-    blurb: 'Even everywhere. The honest car — brake late, drift clean.',
+    // 性格：均衡，可预测。漂移充能与车尾稳定度都是基准 1.0。
+    steerBias: 0,
+    chargeRate: 1.0,
+    driftStability: 1.0,
+    blurb: 'Balanced — predictable everywhere. The honest car.',
+    persona: '均衡 · 稳中带活',
   },
   {
     id: 'badger',
@@ -43,7 +48,12 @@ export const CARS = [
     grip: 1.38,
     steer: 1.12,
     shape: 'hatch',
-    blurb: 'Sticks to the road. Forgiving in the S-bends, slower on the straight.',
+    // 性格：转向不足 +15%（推头、稳），漂移充能慢 10%，但漂移中车尾更稳。
+    steerBias: -0.15,
+    chargeRate: 0.9,
+    driftStability: 1.3,
+    blurb: 'Understeer — pushes wide, never snaps. Slow to charge, steady in the slide.',
+    persona: '稳 · 推头不甩尾',
   },
   {
     id: 'comet',
@@ -59,7 +69,12 @@ export const CARS = [
     grip: 0.84,
     steer: 0.92,
     shape: 'wedge',
-    blurb: 'Fastest down the coast straight. Earn it back in the hairpin.',
+    // 性格：转向过度 +15%（车尾活、转得快），漂移充能快 15%，但车尾更活、难收。
+    steerBias: 0.15,
+    chargeRate: 1.15,
+    driftStability: 0.8,
+    blurb: 'Oversteer — the tail is alive. Charges fast, snaps if you overcook it.',
+    persona: '活 · 车尾灵、难收',
   },
 ];
 
